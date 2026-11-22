@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FOP Commit</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">₴</span><b>FOP Commit</b><span class="tag">Group 3 · 5%</span></div>
+  <nav aria-label="Main">
+    <a href="#income" id="nav-income">Income</a>
+    <a href="#taxes" id="nav-taxes">Taxes</a>
+    <a href="#settings" id="nav-settings">Settings</a>
+  </nav>
+  <div class="year">
+    <button type="button" class="icon" id="year-prev" aria-label="Previous year"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <span id="year" class="mono"></span>
+    <button type="button" class="icon" id="year-next" aria-label="Next year"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+  </div>
+</header>
+
+<main id="income-view" hidden>
+  <div class="months" role="group" aria-label="Month" id="months"></div>
+  <div class="head">
+    <div><div class="eyebrow">Income</div><h1 id="month-title"></h1></div>
+    <button type="button" class="primary" id="add-income"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add income</button>
+  </div>
+  <div class="cards" id="income-cards"></div>
+  <div class="panel scroll">
+    <table>
+      <thead><tr><th>Date</th><th class="num">Amount, USD</th><th class="num">NBU rate</th><th class="num">Amount, UAH</th><th class="actions"><span class="sr">Actions</span></th></tr></thead>
+      <tbody id="income-rows"></tbody>
+      <tfoot><tr><th scope="row">Total</th><td class="num mono" id="t-usd"></td><td></td><td class="num mono accent" id="t-uah"></td><td></td></tr></tfoot>
+    </table>
+  </div>
+  <p class="hint">Rate: official NBU USD rate on the income date (bank.gov.ua). UAH = USD × rate, rounded to kopiyky.</p>
+</main>
+
+<main id="taxes-view" hidden>
+  <div class="tabs" role="group" aria-label="Tax" id="tax-tabs"></div>
+  <div class="head">
+    <div><div class="eyebrow" id="tax-eyebrow"></div><h1 id="tax-title"></h1></div>
+    <button type="button" class="primary" id="add-payment"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add payment</button>
+  </div>
+  <div class="cards" id="tax-cards"></div>
+  <div class="split">
+    <section class="panel scroll main-col" aria-labelledby="q-title">
+      <h2 id="q-title">Accrual by quarter</h2>
+      <table>
+        <thead><tr><th>Quarter</th><th class="num" id="base-label">Income, UAH</th><th class="num">Accrued</th><th class="num">Due</th><th class="num">Paid</th><th>Status</th></tr></thead>
+        <tbody id="quarter-rows"></tbody>
+        <tfoot><tr><th scope="row">Year</th><td class="num mono muted" id="t-base"></td><td class="num mono" id="t-acc"></td><td></td><td class="num mono" id="t-paid"></td><td></td></tr></tfoot>
+      </table>
+    </section>
+    <div class="side-col">
+      <section class="panel" aria-labelledby="p-title">
+        <h2 id="p-title">Payments</h2>
+        <ul class="payments" id="payment-rows"></ul>
+      </section>
+      <section class="formula" aria-labelledby="f-title">
+        <h2 id="f-title">How it’s calculated</h2>
+        <p id="formula"></p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<main id="settings-view" hidden>
+  <div class="head">
+    <div><div class="eyebrow">Settings</div><h1>Years</h1></div>
+    <button type="button" class="primary" id="add-year"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add year</button>
+  </div>
+  <div class="panel scroll">
+    <table>
+      <thead><tr><th>Year</th><th class="num">Minimum wage, UAH</th><th class="num">ЄСВ per month (22%)</th><th class="actions"><span class="sr">Actions</span></th></tr></thead>
+      <tbody id="year-rows"></tbody>
+    </table>
+  </div>
+  <p class="hint">Minimum wage is set each year by the State Budget law. ЄП and ВЗ need nothing per year — only ЄСВ depends on it.</p>
+</main>
+
+<dialog id="year-dialog" aria-labelledby="year-dialog-title">
+  <form method="dialog" id="year-form">
+    <div class="dlg-head"><h2 id="year-dialog-title">Add year</h2>
+      <button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="grid2">
+      <label>Year<input type="number" name="year" min="2000" max="2100" step="1" required class="mono"></label>
+      <label>Minimum wage, UAH<input type="number" name="min_wage" step="0.01" min="0.01" required class="mono num"></label>
+    </div>
+    <div class="rate-box">
+      <div class="rate-row"><span class="muted small">ЄСВ per month · 22%</span><span class="mono big accent" id="esv-preview">₴ 0.00</span></div>
+    </div>
+    <p class="error" id="year-error" role="alert"></p>
+    <div class="dlg-foot"><button type="button" class="ghost close">Cancel</button><button type="submit" class="primary">Confirm</button></div>
+  </form>
+</dialog>
+
+<dialog id="income-dialog" aria-labelledby="income-dialog-title">
+  <form method="dialog" id="income-form">
+    <div class="dlg-head"><h2 id="income-dialog-title">Add income</h2>
+      <button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="grid2">
+      <label>Date<input type="date" name="date" required></label>
+      <label>Amount, USD<input type="number" name="usd" step="0.01" min="0.01" required class="mono num"></label>
+    </div>
+    <div class="rate-box">
+      <div class="rate-row">
+        <label>NBU rate · USD<input type="number" name="rate" step="0.0001" min="0.0001" required class="mono"></label>
+        <span class="pill" id="rate-status"></span>
+      </div>
+      <div class="sep"></div>
+      <div class="rate-row"><span class="muted small">Amount, UAH</span><span class="mono big accent" id="uah-preview">₴ 0.00</span></div>
+    </div>
+    <p class="error" id="income-error" role="alert"></p>
+    <div class="dlg-foot"><button type="button" class="ghost close">Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="payment-dialog" aria-labelledby="payment-dialog-title">
+  <form method="dialog" id="payment-form">
+    <div class="dlg-head"><h2 id="payment-dialog-title">Add payment</h2>
+      <button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <label>Tax<select name="tax"><option value="EP">ЄП — Єдиний податок</option><option value="VZ">ВЗ — Військовий збір</option><option value="ESV">ЄСВ — Єдиний соціальний внесок</option></select></label>
+    <div class="grid2">
+      <label>Payment date<input type="date" name="date" required></label>
+      <label>Amount, UAH<input type="number" name="amount" step="0.01" min="0.01" required class="mono num"></label>
+    </div>
+    <p class="muted small" id="payment-year-note"></p>
+    <p class="error" id="payment-error" role="alert"></p>
+    <div class="dlg-foot"><button type="button" class="ghost close">Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
