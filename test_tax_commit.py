@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-import fop_commit as app
+import tax_commit as app
 
 # Made-up incomes (date, usd, rate). UAH per quarter, worked out by hand:
 #   Q1: 40 000.00 + 20 500.00 = 60 500.00      Q2: 400.01 + 83 000.00 = 83 400.01
@@ -63,7 +63,12 @@ class TaxTest(unittest.TestCase):
     def test_due_dates(self):
         self.assertEqual([app.due_date(2026, q, 'EP') for q in (1, 2, 3, 4)],
                          [date(2026, 5, 20), date(2026, 8, 19), date(2026, 11, 19), date(2027, 2, 19)])
-        self.assertEqual(app.due_date(2026, 4, 'ESV'), date(2027, 1, 20))
+        self.assertEqual(app.due_date(2027, 4, 'VZ'), date(2028, 2, 19))  # never shifted, even in a leap year
+        # ЄСВ: 19th after the quarter; Sat → +2, Sun → +1, weekday stays
+        self.assertEqual([app.due_date(2025, q, 'ESV') for q in (1, 2, 3, 4)],
+                         [date(2025, 4, 21), date(2025, 7, 21), date(2025, 10, 20), date(2026, 1, 19)])
+        self.assertEqual([app.due_date(2026, q, 'ESV') for q in (1, 2, 3, 4)],
+                         [date(2026, 4, 20), date(2026, 7, 20), date(2026, 10, 19), date(2027, 1, 19)])
 
 
 if __name__ == '__main__':

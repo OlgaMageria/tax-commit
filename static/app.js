@@ -13,7 +13,18 @@ const fmt = (n) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-US', { 
 const dmy = (iso) => (iso ? iso.split('-').reverse().join('.') : '—');
 const pad = (n) => String(n).padStart(2, '0');
 const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// 'DD.MM.YYYY' -> 'YYYY-MM-DD', or '' if malformed or not a real date (e.g. 31.02)
+const isoFromDmy = (s) => {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s.trim());
+  return m && isoOf(new Date(m[3], m[2] - 1, m[1])) === `${m[3]}-${m[2]}-${m[1]}` ? `${m[3]}-${m[2]}-${m[1]}` : '';
+};
 const sum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
+// DD.MM.YYYY text field + hidden native date input used only for its calendar pop-up
+document.querySelectorAll('.date-field').forEach((f) => {
+  const [text, picker] = f.querySelectorAll('input');
+  f.querySelector('.date-pick').onclick = () => { picker.value = isoFromDmy(text.value); picker.showPicker(); };
+  picker.addEventListener('change', () => { if (picker.value) { text.value = dmy(picker.value); text.dispatchEvent(new Event('change')); } });
+});
 const card = (label, value, sub = '', cls = '') =>
   `<div class="card ${cls}"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
 
@@ -128,7 +139,7 @@ function updatePreview() {
 
 async function fetchRate() {
   const id = ++rateReq;
-  const d = F.date.value;
+  const d = isoFromDmy(F.date.value);
   if (!d) return;
   setRateStatus('', 'fetching…');
   $('#income-error').textContent = '';
@@ -149,7 +160,7 @@ function openIncome(r) {
   editingIncome = r || null;
   $('#income-dialog-title').textContent = r ? 'Edit income' : 'Add income';
   const thisMonth = state.year === now.getFullYear() && state.month === now.getMonth();
-  F.date.value = r ? r.date : thisMonth ? isoOf(new Date()) : `${state.year}-${pad(state.month + 1)}-01`;
+  F.date.value = dmy(r ? r.date : thisMonth ? isoOf(new Date()) : `${state.year}-${pad(state.month + 1)}-01`);
   F.usd.value = r ? r.usd : '';
   F.rate.value = r ? r.rate : '';
   $('#income-error').textContent = '';
@@ -166,7 +177,8 @@ F.rate.addEventListener('input', () => { setRateStatus('', 'manual'); updatePrev
 
 incForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const body = { date: F.date.value, usd: F.usd.value, rate: F.rate.value };
+  const body = { date: isoFromDmy(F.date.value), usd: F.usd.value, rate: F.rate.value };
+  if (!body.date) { $('#income-error').textContent = 'Date must be a real date in DD.MM.YYYY format.'; return; }
   try {
     await api(editingIncome ? `incomes/${editingIncome.id}` : 'incomes', editingIncome ? 'PUT' : 'POST', body);
     incDlg.close();
@@ -181,11 +193,11 @@ incForm.addEventListener('submit', async (e) => {
 /* ---------- Taxes ---------- */
 function formula(t) {
   if (t.code === 'ESV') {
-    return `Fixed: 22% × minimum wage = ${fmt(t.esv_month)} ₴ per month, ${fmt(t.esv_month * 3)} ₴ per quarter.\nDue: 20th of the month after the quarter.`;
+    return `Fixed: 22% × minimum wage = ${fmt(t.esv_month)} ₴ per month, ${fmt(t.esv_month * 3)} ₴ per quarter.\nDue: 19th of the month after the quarter; if that is a Saturday or Sunday — the next Monday.`;
   }
   const pct = t.code === 'EP' ? '5%' : '1%';
   return `Quarter accrual = round(income from 1 Jan to quarter end × ${pct} − accruals of earlier quarters, 2).\n` +
-    'Due: 40 days to declare + 10 days to pay after the quarter (≈19–20th of the 2nd month).';
+    'Due: fixed every year — 20.05, 19.08, 19.11, and 19.02 of the next year for the 4th quarter.';
 }
 
 function renderTaxes() {
@@ -244,7 +256,7 @@ function openPayment(p) {
   editingPayment = p || null;
   $('#payment-dialog-title').textContent = p ? 'Edit payment' : 'Add payment';
   P.tax.value = state.tax;
-  P.date.value = p ? p.date : isoOf(new Date());
+  P.date.value = dmy(p ? p.date : isoOf(new Date()));
   P.amount.value = p ? p.amount : '';
   $('#payment-year-note').textContent = `Counts toward ${state.year} taxes.`;
   $('#payment-error').textContent = '';
@@ -265,7 +277,8 @@ $('#payment-rows').onclick = (e) => {
 
 payForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const body = { tax: P.tax.value, year: state.year, date: P.date.value, amount: P.amount.value };
+  const body = { tax: P.tax.value, year: state.year, date: isoFromDmy(P.date.value), amount: P.amount.value };
+  if (!body.date) { $('#payment-error').textContent = 'Date must be a real date in DD.MM.YYYY format.'; return; }
   try {
     await api(editingPayment ? `payments/${editingPayment.id}` : 'payments', editingPayment ? 'PUT' : 'POST', body);
     payDlg.close();

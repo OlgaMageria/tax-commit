@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""FOP Commit — local income & tax tracker for a Ukrainian FOP (group 3, 5%).
+"""Tax Commit — local income & tax tracker for a Ukrainian FOP (group 3, 5%).
 
-Run: python3 fop_commit.py   (opens http://127.0.0.1:8765 in the browser)
-Data: ~/.local/share/fop-commit/fop.db  (override with FOP_DB=/path/to.db)
+Run: python3 tax_commit.py   (opens http://127.0.0.1:8765 in the browser)
+Data: ~/.local/share/tax-commit/fop.db  (override with FOP_DB=/path/to.db)
 """
 import json
 import math
@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 HOST, PORT = '127.0.0.1', int(os.environ.get('FOP_PORT', 8765))
 STATIC = Path(__file__).resolve().parent / 'static'
-DB_PATH = Path(os.environ.get('FOP_DB', Path.home() / '.local/share/fop-commit/fop.db'))
+DB_PATH = Path(os.environ.get('FOP_DB', Path.home() / '.local/share/tax-commit/fop.db'))
 NBU_URL = 'https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&date={}&json'
 
 ESV_START = (2025, 2)  # (year, month) the FOP was registered: ЄСВ is charged from this month on
@@ -109,11 +109,18 @@ def payment_fields(body):
     return body['tax'], int(body['year']), parse_date(body['date']).isoformat(), positive(body['amount'], 'Amount')
 
 
+EP_VZ_DUE = {1: (5, 20), 2: (8, 19), 3: (11, 19), 4: (2, 19)}  # quarter: (month, day), same every year, never moved
+
+
 def due_date(year, q, tax):
-    """EP/VZ: 40 days to declare + 10 days to pay; ESV: 20th of the month after the quarter."""
-    # shortcut: no weekend/holiday shift; check the tax calendar if a deadline falls on a weekend.
-    q_end = date(year + (q == 4), q * 3 % 12 + 1, 1) - timedelta(days=1)
-    return q_end + timedelta(days=20 if tax == 'ESV' else 50)
+    """EP/VZ: fixed dates from EP_VZ_DUE. ESV: 19th of the month after the quarter; Sat/Sun -> next Monday.
+    Q4 deadlines fall in the next year."""
+    if tax != 'ESV':
+        return date(year + (q == 4), *EP_VZ_DUE[q])
+    d = date(year + (q == 4), q * 3 % 12 + 1, 19)
+    if d.weekday() >= 5:  # Saturday or Sunday
+        d += timedelta(days=7 - d.weekday())
+    return d
 
 
 def compute_taxes(con, year, today):
@@ -197,6 +204,10 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(STATIC), **kwargs)
 
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-cache')  # browser must re-check files, so updates show up
+        super().end_headers()
+
     def log_message(self, *args):
         pass
 
@@ -252,7 +263,7 @@ def main():
     except OSError:  # already running: just open it
         webbrowser.open(url)
         return
-    print(f'FOP Commit running at {url}  (Ctrl+C to stop)\nData: {DB_PATH}')
+    print(f'Tax Commit running at {url}  (Ctrl+C to stop)\nData: {DB_PATH}')
     if '--no-browser' not in sys.argv:
         threading.Timer(0.5, webbrowser.open, (url,)).start()
     try:

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FOP Commit</title>
+<title>Tax Commit</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo">₴</span><b>FOP Commit</b><span class="tag">Group 3 · 5%</span></div>
+  <div class="brand"><span class="logo">₴</span><b>Tax Commit</b><span class="tag">Group 3 · 5%</span></div>
   <nav aria-label="Main">
     <a href="#income" id="nav-income">Income</a>
     <a href="#taxes" id="nav-taxes">Taxes</a>
@@ -102,7 +102,7 @@
     <div class="dlg-head"><h2 id="income-dialog-title">Add income</h2>
       <button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="grid2">
-      <label>Date<input type="date" name="date" required></label>
+      <label>Date<span class="date-field"><input type="text" name="date" required placeholder="DD.MM.YYYY" pattern="\d{2}\.\d{2}\.\d{4}" title="DD.MM.YYYY" inputmode="numeric" class="mono"><input type="date" class="date-picker" tabindex="-1" aria-hidden="true"><button type="button" class="icon date-pick" aria-label="Pick date from calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></span></label>
       <label>Amount, USD<input type="number" name="usd" step="0.01" min="0.01" required class="mono num"></label>
     </div>
     <div class="rate-box">
@@ -124,7 +124,7 @@
       <button type="button" class="icon close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <label>Tax<select name="tax"><option value="EP">ЄП — Єдиний податок</option><option value="VZ">ВЗ — Військовий збір</option><option value="ESV">ЄСВ — Єдиний соціальний внесок</option></select></label>
     <div class="grid2">
-      <label>Payment date<input type="date" name="date" required></label>
+      <label>Payment date<span class="date-field"><input type="text" name="date" required placeholder="DD.MM.YYYY" pattern="\d{2}\.\d{2}\.\d{4}" title="DD.MM.YYYY" inputmode="numeric" class="mono"><input type="date" class="date-picker" tabindex="-1" aria-hidden="true"><button type="button" class="icon date-pick" aria-label="Pick date from calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></span></label>
       <label>Amount, UAH<input type="number" name="amount" step="0.01" min="0.01" required class="mono num"></label>
     </div>
     <p class="muted small" id="payment-year-note"></p>
