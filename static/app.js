@@ -18,12 +18,80 @@ const isoFromDmy = (s) => {
   const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s.trim());
   return m && isoOf(new Date(m[3], m[2] - 1, m[1])) === `${m[3]}-${m[2]}-${m[1]}` ? `${m[3]}-${m[2]}-${m[1]}` : '';
 };
+// [1,2,3,6] -> '4 · Jan–Mar, Jun'; whole year -> '12'
+const monthsText = (months) => {
+  if (!months.length) return 'None';
+  if (months.length === 12) return '12';
+  const name = (m) => MONTHS[m - 1].slice(0, 3);
+  const runs = [];
+  for (const m of months) {
+    const last = runs[runs.length - 1];
+    if (last && last[1] === m - 1) last[1] = m; else runs.push([m, m]);
+  }
+  return `${months.length} · ` + runs.map(([a, b]) => (a === b ? name(a) : `${name(a)}–${name(b)}`)).join(', ');
+};
 const sum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
-// DD.MM.YYYY text field + hidden native date input used only for its calendar pop-up
+// Opens a pop-up under its field, moved up if it would not fit in the window
+function popUnder(pop, field) {
+  const place = () => {
+    const r = field.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8))}px`;
+  };
+  pop.addEventListener('beforetoggle', place);
+  pop.addEventListener('toggle', place); // size is known only once it is open
+}
+
+// DD.MM.YYYY text field + our own calendar: Safari's native one stays open after a date is chosen
 document.querySelectorAll('.date-field').forEach((f) => {
-  const [text, picker] = f.querySelectorAll('input');
-  f.querySelector('.date-pick').onclick = () => { picker.value = isoFromDmy(text.value); picker.showPicker(); };
-  picker.addEventListener('change', () => { if (picker.value) { text.value = dmy(picker.value); text.dispatchEvent(new Event('change')); } });
+  const text = f.querySelector('input');
+  const pop = document.createElement('div');
+  pop.popover = 'auto';
+  pop.className = 'popup calendar';
+  pop.setAttribute('role', 'group');
+  pop.setAttribute('aria-label', 'Calendar');
+  pop.innerHTML = `<div class="cal-head">
+      <button type="button" data-step="-1" aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <b aria-live="polite"></b>
+      <button type="button" data-step="1" aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+    </div><div class="cal-grid"></div>`;
+  f.closest('form').append(pop); // inside the dialog, otherwise it could not be clicked
+  f.querySelector('.date-pick').popoverTargetElement = pop;
+  popUnder(pop, f);
+
+  let first; // 1st day of the month on screen
+  const draw = () => {
+    const y = first.getFullYear(), m = first.getMonth();
+    const chosen = isoFromDmy(text.value), today = isoOf(new Date());
+    pop.querySelector('b').textContent = `${MONTHS[m]} ${y}`;
+    pop.querySelector('.cal-grid').innerHTML = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => `<span>${d}</span>`).join('') +
+      Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => {
+        const iso = isoOf(new Date(y, m, i + 1));
+        const col = i ? '' : ` style="grid-column-start:${(first.getDay() + 6) % 7 + 1}"`;
+        return `<button type="button" data-iso="${iso}"${col} aria-label="${dmy(iso)}" aria-pressed="${iso === chosen}"${iso === today ? ' aria-current="date"' : ''}>${i + 1}</button>`;
+      }).join('');
+  };
+  pop.addEventListener('beforetoggle', (e) => {
+    if (e.newState !== 'open') return;
+    const [y, m] = (isoFromDmy(text.value) || isoOf(new Date())).split('-');
+    first = new Date(y, m - 1, 1);
+    draw();
+  });
+  pop.onclick = (e) => {
+    const step = e.target.closest('[data-step]');
+    const day = e.target.closest('[data-iso]');
+    if (step) {
+      first = new Date(first.getFullYear(), first.getMonth() + Number(step.dataset.step), 1);
+      draw();
+    }
+    if (day) {
+      const value = dmy(day.dataset.iso);
+      const changed = value !== text.value;
+      text.value = value;
+      pop.hidePopover();
+      if (changed) text.dispatchEvent(new Event('change')); // same date again must not replace a saved rate
+    }
+  };
 });
 const card = (label, value, sub = '', cls = '') =>
   `<div class="card ${cls}"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
@@ -193,7 +261,7 @@ incForm.addEventListener('submit', async (e) => {
 /* ---------- Taxes ---------- */
 function formula(t) {
   if (t.code === 'ESV') {
-    return `Fixed: 22% × minimum wage = ${fmt(t.esv_month)} ₴ per month, ${fmt(t.esv_month * 3)} ₴ per quarter.\nDue: 19th of the month after the quarter; if that is a Saturday or Sunday — the next Monday.`;
+    return `Fixed: 22% × minimum wage = ${fmt(t.esv_month)} ₴ per month, charged for the months chosen in Settings.\nDue: 19th of the month after the quarter; if that is a Saturday or Sunday — the next Monday.`;
   }
   const pct = t.code === 'EP' ? '5%' : '1%';
   return `Quarter accrual = round(income from 1 Jan to quarter end × ${pct} − accruals of earlier quarters, 2).\n` +
@@ -295,15 +363,46 @@ function renderSettings() {
       <td class="mono">${y.year}</td>
       <td class="num mono">${fmt(y.min_wage)}</td>
       <td class="num mono">${fmt(y.esv_month)}</td>
+      <td class="mono">${monthsText(y.esv_months)}</td>
       <td class="actions"><div class="row-actions">
-        <button type="button" data-yedit="${y.year}" aria-label="Edit minimum wage for ${y.year}">${EDIT}</button>
+        <button type="button" data-yedit="${y.year}" aria-label="Edit ${y.year}">${EDIT}</button>
+        ${state.years.length > 1 ? `<button type="button" class="del" data-ydel="${y.year}" aria-label="Delete ${y.year}">${DEL}</button>` : ''}
       </div></td></tr>`).join('');
 }
 
 const yearDlg = $('#year-dialog');
 const yearForm = $('#year-form');
 const Y = yearForm.elements;
-const updateEsvPreview = () => { $('#esv-preview').textContent = '₴ ' + fmt(Math.round(Number(Y.min_wage.value) * 22) / 100 || 0); };
+const picker = $('#month-picker');
+let esvMonths = new Set();
+
+function updateEsvPreview() {
+  const perMonth = Math.round(Number(Y.min_wage.value) * 22) / 100 || 0;
+  $('#esv-preview').textContent = '₴ ' + fmt(perMonth);
+  $('#esv-year-preview').textContent = '₴ ' + fmt(perMonth * esvMonths.size);
+}
+
+const chosenMonths = () => [...esvMonths].sort((a, b) => a - b);
+
+function setEsvMonths(months) {
+  esvMonths = new Set(months);
+  document.querySelectorAll('#month-grid button').forEach((b) => b.setAttribute('aria-pressed', esvMonths.has(Number(b.dataset.m))));
+  $('#esv-months-text').textContent = monthsText(chosenMonths());
+  updateEsvPreview();
+}
+
+$('#month-grid').innerHTML = MONTHS.map((m, i) =>
+  `<button type="button" data-m="${i + 1}" aria-label="${m}">${m.slice(0, 3)}</button>`).join('');
+$('#month-grid').onclick = (e) => {
+  const b = e.target.closest('[data-m]');
+  if (!b) return;
+  const m = Number(b.dataset.m);
+  setEsvMonths(esvMonths.has(m) ? chosenMonths().filter((x) => x !== m) : [...esvMonths, m]);
+};
+$('#months-all').onclick = () => setEsvMonths(MONTHS.map((_, i) => i + 1));
+$('#months-none').onclick = () => setEsvMonths([]);
+
+popUnder(picker, $('#esv-months-field'));
 
 function openYear(y) {
   $('#year-dialog-title').textContent = y ? `Edit ${y.year}` : 'Add year';
@@ -311,15 +410,23 @@ function openYear(y) {
   Y.year.readOnly = !!y;
   Y.min_wage.value = y ? y.min_wage : '';
   $('#year-error').textContent = '';
-  updateEsvPreview();
+  setEsvMonths(y ? y.esv_months : MONTHS.map((_, i) => i + 1));
   yearDlg.showModal();
   Y.min_wage.focus();
 }
 
 $('#add-year').onclick = () => openYear();
 $('#year-rows').onclick = (e) => {
-  const b = e.target.closest('[data-yedit]');
-  if (b) openYear(state.years.find((y) => y.year === Number(b.dataset.yedit)));
+  const edit = e.target.closest('[data-yedit]');
+  const del = e.target.closest('[data-ydel]');
+  if (edit) openYear(state.years.find((y) => y.year === Number(edit.dataset.yedit)));
+  if (del) {
+    const y = state.years.find((x) => x.year === Number(del.dataset.ydel));
+    const records = y.incomes || y.payments
+      ? `This also deletes all its records: ${y.incomes} income(s) and ${y.payments} tax payment(s).`
+      : 'It has no incomes or tax payments.';
+    if (confirm(`Delete ${y.year}?\n\n${records}\nThis cannot be undone.`)) run(() => api(`years/${y.year}`, 'DELETE').then(load));
+  }
 };
 Y.min_wage.addEventListener('input', updateEsvPreview);
 
@@ -327,9 +434,9 @@ yearForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const year = Number(Y.year.value);
   const exists = state.years.some((y) => y.year === year);
-  if (exists && !Y.year.readOnly && !confirm(`${year} already exists. Replace its minimum wage?`)) return;
+  if (exists && !Y.year.readOnly && !confirm(`${year} already exists. Replace its minimum wage and ЄСВ months?`)) return;
   try {
-    await api('years', 'POST', { year, min_wage: Y.min_wage.value });
+    await api('years', 'POST', { year, min_wage: Y.min_wage.value, esv_months: chosenMonths() });
     yearDlg.close();
     state.year = year; // jump to the new year everywhere
     load();

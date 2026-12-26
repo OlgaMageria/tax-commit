@@ -112,15 +112,30 @@ dialog form { padding: 28px; display: flex; flex-direction: column; gap: 18px; }
 .dlg-head .icon { border: 0; color: var(--muted); width: 44px; height: 44px; }
 .dlg-foot { display: flex; justify-content: flex-end; gap: 10px; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12px; }
+label, .field { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12px; }
 input, select { height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font-size: 14px; }
 .rate-box { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .rate-box input { background: var(--panel); }
 .date-field { position: relative; display: flex; }
 .date-field input[type=text] { flex: 1; min-width: 0; padding-right: 44px; }
 .date-field .icon { position: absolute; right: 2px; top: 2px; border: 0; }
-/* native picker kept only for its calendar pop-up; the text field shows DD.MM.YYYY */
-.date-picker { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.months-field { height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font-size: 14px; text-align: left; }
+.months-field svg { flex: none; color: var(--text-2); }
+.popup { position: fixed; inset: auto; margin: 0; padding: 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel-2); color: var(--text); box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+.month-grid { display: grid; grid-template-columns: repeat(3, 60px); grid-auto-rows: 60px; gap: 8px; }
+.month-grid button { border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg); color: var(--muted); font-weight: 500; }
+.month-grid button:hover { background: var(--hover); }
+.month-grid button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 36px); grid-template-rows: 24px repeat(6, 36px); gap: 2px; text-align: center; }
+.cal-grid span { color: var(--muted); font-size: 12px; }
+.calendar button { display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 13px; }
+.calendar button:hover { background: #262B36; }
+.calendar button[aria-current] { border-color: var(--line-2); }
+.calendar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--bg); }
+.bulk { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.bulk button { min-height: 32px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-size: 12px; }
+.bulk button:hover { background: #262B36; }
 .rate-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .sep { height: 1px; background: var(--line); }
 .big { font-size: 24px; }

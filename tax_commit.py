@@ -24,7 +24,6 @@ STATIC = Path(__file__).resolve().parent / 'static'
 DB_PATH = Path(os.environ.get('FOP_DB', Path.home() / '.local/share/tax-commit/fop.db'))
 NBU_URL = 'https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&date={}&json'
 
-ESV_START = (2025, 2)  # (year, month) the FOP was registered: ЄСВ is charged from this month on
 TAXES = {  # code: (short name, full name, rate of income or None for fixed ЄСВ)
     'EP': ('ЄП', 'Єдиний податок', Decimal('0.05')),
     'VZ': ('ВЗ', 'Військовий збір', Decimal('0.01')),
@@ -34,9 +33,20 @@ SCHEMA = '''
 CREATE TABLE IF NOT EXISTS incomes(id INTEGER PRIMARY KEY, date TEXT NOT NULL, usd REAL NOT NULL, rate REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, tax TEXT NOT NULL, year INTEGER NOT NULL,
                                     date TEXT NOT NULL, amount REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS years(year INTEGER PRIMARY KEY, min_wage REAL NOT NULL);
-INSERT OR IGNORE INTO years VALUES (2025, 8000), (2026, 8647);
+CREATE TABLE IF NOT EXISTS years(year INTEGER PRIMARY KEY, min_wage REAL NOT NULL,
+                                 esv_months TEXT NOT NULL DEFAULT '111111111111');  -- Jan..Dec, 1 = ЄСВ is charged
 '''
+
+
+def init_db(con):
+    con.executescript(SCHEMA)
+    if 'esv_months' not in [c['name'] for c in con.execute('PRAGMA table_info(years)')]:
+        # Older versions charged ЄСВ from Feb 2025 on: keep that year's numbers as they were.
+        con.execute('BEGIN')
+        con.execute("ALTER TABLE years ADD COLUMN esv_months TEXT NOT NULL DEFAULT '111111111111'")
+        con.execute("UPDATE years SET esv_months = '011111111111' WHERE year = 2025")
+    if not con.execute('SELECT 1 FROM years').fetchone():  # new database only, so a deleted 2026 stays deleted
+        con.execute('INSERT INTO years(year, min_wage) VALUES (2026, 8647)')
 
 
 def money(x):
@@ -81,23 +91,30 @@ def esv_month(min_wage):
     return money(Decimal(str(min_wage)) * Decimal('0.22'))
 
 
-def min_wage(con, year):
-    row = con.execute('SELECT min_wage FROM years WHERE year=?', (year,)).fetchone()
+def month_list(flags):
+    return [m for m, on in enumerate(flags, 1) if on == '1']
+
+
+def get_year(con, year):
+    row = con.execute('SELECT * FROM years WHERE year=?', (year,)).fetchone()
     if not row:
         raise ValueError(f'Year {year} is not added yet — add it in Settings first')
-    return row['min_wage']
+    return row
 
 
 def year_fields(body):
     year = int(body['year'])
     if not 2000 <= year <= 2100:
         raise ValueError('Year must be between 2000 and 2100')
-    return year, positive(body['min_wage'], 'Minimum wage')
+    months = body['esv_months']
+    if not isinstance(months, list) or any(type(m) is not int or not 1 <= m <= 12 for m in months):
+        raise ValueError('ЄСВ months must be a list of month numbers from 1 to 12')
+    return year, positive(body['min_wage'], 'Minimum wage'), ''.join('01'[m in months] for m in range(1, 13))
 
 
 def income_fields(con, body):
     d = parse_date(body['date'])
-    min_wage(con, d.year)  # income only for years that exist, so it's always visible
+    get_year(con, d.year)  # income only for years that exist, so it's always visible
     rate = body.get('rate')
     rate = positive(rate, 'Rate') if rate not in (None, '') else fetch_rate(d)
     return d.isoformat(), positive(body['usd'], 'Amount'), rate
@@ -127,8 +144,9 @@ def compute_taxes(con, year, today):
     income = [Decimal(0)] * 4
     for r in con.execute('SELECT date, usd, rate FROM incomes WHERE date LIKE ?', (f'{year}-%',)):
         income[(int(r['date'][5:7]) - 1) // 3] += uah(r['usd'], r['rate'])
-    esv = esv_month(min_wage(con, year))
-    esv_months = [sum((year, m) >= ESV_START for m in range(q * 3 + 1, q * 3 + 4)) for q in range(4)]
+    settings = get_year(con, year)
+    esv = esv_month(settings['min_wage'])
+    esv_months = [settings['esv_months'][q * 3:q * 3 + 3].count('1') for q in range(4)]
 
     result = []
     for code, (short, name, rate) in TAXES.items():
@@ -184,10 +202,22 @@ def route(method, parts, q, body):
             case ['GET', 'taxes']:
                 return compute_taxes(con, int(q['year']), date.today())
             case ['GET', 'years']:
-                return [dict(r, esv_month=float(esv_month(r['min_wage'])))
-                        for r in con.execute('SELECT year, min_wage FROM years ORDER BY year')]
-            case ['POST', 'years']:  # add a year, or fix the minimum wage of an existing one
-                con.execute('INSERT OR REPLACE INTO years(year, min_wage) VALUES (?, ?)', year_fields(body))
+                return [dict(r, esv_months=month_list(r['esv_months']), esv_month=float(esv_month(r['min_wage'])))
+                        for r in con.execute('''
+                            SELECT year, min_wage, esv_months,
+                                   (SELECT count(*) FROM incomes WHERE date LIKE years.year || '-%') AS incomes,
+                                   (SELECT count(*) FROM payments WHERE payments.year = years.year) AS payments
+                            FROM years ORDER BY year''')]
+            case ['POST', 'years']:  # add a year, or change the settings of an existing one
+                con.execute('INSERT OR REPLACE INTO years(year, min_wage, esv_months) VALUES (?, ?, ?)', year_fields(body))
+            case ['DELETE', 'years', y]:  # together with its incomes and tax payments
+                year = int(y)
+                get_year(con, year)
+                if con.execute('SELECT count(*) FROM years').fetchone()[0] == 1:
+                    raise ValueError(f'{year} is the only year — add another one before deleting it')
+                con.execute('DELETE FROM incomes WHERE date LIKE ?', (f'{year}-%',))
+                con.execute('DELETE FROM payments WHERE year=?', (year,))
+                con.execute('DELETE FROM years WHERE year=?', (year,))
             case ['POST', 'payments']:
                 con.execute('INSERT INTO payments(tax, year, date, amount) VALUES (?, ?, ?, ?)', payment_fields(body))
             case ['PUT', 'payments', i]:
@@ -256,7 +286,7 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with connect() as con:
-        con.executescript(SCHEMA)
+        init_db(con)
     url = f'http://{HOST}:{PORT}/'
     try:
         server = ThreadingHTTPServer((HOST, PORT), Handler)
